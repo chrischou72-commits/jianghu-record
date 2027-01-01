@@ -18,7 +18,7 @@ main{max-width:960px;margin:18px auto;padding:0 14px}.profile{background:var(--p
 <section class="profile"><div><strong id="pname">無名少俠</strong> <span class="tag">初入江湖</span><div class="muted" id="profileline">等級 1 · 青石鎮</div></div><div class="headstats" id="resources"></div></section>
 <div class="layout">
 <nav class="nav" id="nav">
-<button class="active" data-page="home">人物總覽</button><button data-page="train">修練武學</button><button data-page="battle">戰鬥挑戰</button><button data-page="strategy">戰前策略</button><button data-page="world">江湖歷練</button><button data-page="bag">行囊裝備</button><button data-page="offline">離線修練</button><button data-page="records">戰鬥紀錄</button><button data-page="rules">遊戲規則</button>
+<button class="active" data-page="home">人物總覽</button><button data-page="gym">四維訓練</button><button data-page="train">修練武學</button><button data-page="battle">戰鬥挑戰</button><button data-page="strategy">戰前策略</button><button data-page="world">江湖歷練</button><button data-page="bag">行囊裝備</button><button data-page="offline">離線修練</button><button data-page="records">戰鬥紀錄</button><button data-page="rules">遊戲規則</button>
 </nav>
 <section class="content" id="content"></section>
 </div>
@@ -29,13 +29,41 @@ main{max-width:960px;margin:18px auto;padding:0 14px}.profile{background:var(--p
 </main>
 <script>
 const KEY="jianghu_text_v06";
-const initial=()=>({name:"無名少俠",level:1,realm:"初入江湖",silver:120,energy:10,energyAt:Date.now(),hp:100,maxhp:100,xp:0,offlineAt:Date.now(),lastClaim:0,stats:{力道:20,身法:15,內力:15,根骨:20},talent:12,skills:{"基礎劍法":{lv:1,exp:0},"吐納術":{lv:1,exp:0},"追風步":{lv:0,exp:0}},weapon:"木劍",armor:"粗布衣",bag:["木劍","粗布衣","止血散"],strategy:{style:"均衡",move:"穩健出招",guard:"格擋",qi:"正常"},records:[],news:["你來到青石鎮，正式踏入江湖。"]});
+const initial=()=>({name:"無名少俠",level:1,realm:"初入江湖",silver:120,energy:100,energyMax:100,energyAt:Date.now(),happy:100,happyAt:Date.now(),gymLevel:1,hp:100,maxhp:100,xp:0,offlineAt:Date.now(),lastClaim:0,stats:{力道:20,身法:15,內力:15,根骨:20},talent:12,skills:{"基礎劍法":{lv:1,exp:0},"吐納術":{lv:1,exp:0},"追風步":{lv:0,exp:0}},weapon:"木劍",armor:"粗布衣",bag:["木劍","粗布衣","止血散"],strategy:{style:"均衡",move:"穩健出招",guard:"格擋",qi:"正常"},records:[],news:["你來到青石鎮，正式踏入江湖。"]});
 let s;try{s=JSON.parse(localStorage.getItem(KEY))||initial()}catch(e){s=initial()}
 let page="home",detail=false;
+if(typeof s.energy!=="number")s.energy=100;
+if(s.energyMax!==100){s.energy=100;s.energyMax=100;s.energyAt=Date.now()}
+if(!s.energyAt)s.energyAt=Date.now();
+if(typeof s.happy!=="number")s.happy=100;
+if(!s.happyAt)s.happyAt=Date.now();
+if(typeof s.gymLevel!=="number")s.gymLevel=1;
 function save(){localStorage.setItem(KEY,JSON.stringify(s))}
 function say(t){s.news.unshift(new Date().toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"})+" "+t);s.news=s.news.slice(0,30);save();render()}
 function addXp(n){s.xp+=n;while(s.xp>=100){s.xp-=100;s.level++;s.silver+=30;s.news.unshift("修為增長，提升至等級 "+s.level+"，獲得 30 兩。")}}
-function energyRecover(){let elapsed=Math.floor((Date.now()-s.energyAt)/3600000);if(elapsed>0){s.energy=Math.min(10,s.energy+elapsed);s.energyAt+=elapsed*3600000}}
+function energyRecover(){let elapsed=Math.floor((Date.now()-s.energyAt)/30000);if(elapsed>0){s.energy=Math.min(100,s.energy+elapsed);s.energyAt+=elapsed*30000}}
+function happyRecover(){let elapsed=Math.floor((Date.now()-s.happyAt)/60000);if(elapsed>0){s.happy=Math.min(100,s.happy+elapsed);s.happyAt+=elapsed*60000}}
+function gymTrain(stat){
+ energyRecover();happyRecover();
+ const amount=Math.max(1,Math.min(100,Math.floor(Number(document.getElementById("gymAmount")?.value)||1)));
+ const levels=[{name:"基礎武館",fee:1,unlock:1,eff:1},{name:"進階武館",fee:2,unlock:5,eff:1.2},{name:"高級武館",fee:4,unlock:10,eff:1.5}];
+ const tier=Number(document.getElementById("gymTier")?.value)||0,facility=levels[tier];
+ if(s.level<facility.unlock){alert("角色等級尚未達到設施解鎖條件。");return}
+ const cost=amount*facility.fee;
+ if(s.energy<amount){alert("精力不足，請稍後再來或使用測試回滿。");return}
+ if(s.silver<cost){alert("銀兩不足，無法使用這座訓練設施。");return}
+ const current=s.stats[stat],cap= s.realm==="初入江湖"?100:s.realm==="後天境"?250:500;
+ const diminishing=Math.max(.15,1-current/cap);
+ const happyRate=.5+s.happy/200;
+ const gain=amount*.12*facility.eff*happyRate*diminishing;
+ s.energy-=amount;s.energyAt=Date.now();s.silver-=cost;
+ s.happy=Math.max(0,s.happy-Math.max(1,Math.ceil(amount/10)));s.happyAt=Date.now();
+ s.stats[stat]=Math.round((current+gain)*100)/100;
+ s.news.unshift("你在"+facility.name+"訓練"+stat+"，投入 "+amount+" 點精力，提升 "+gain.toFixed(2)+"。");
+ s.news=s.news.slice(0,30);save();render();
+}
+function refillEnergy(){s.energy=100;s.energyAt=Date.now();save();render()}
+function refillHappy(){s.happy=100;s.happyAt=Date.now();save();render()}
 function spend(n){energyRecover();if(s.energy<n){say("體力不足，請稍後再來。");return false}s.energy-=n;s.energyAt=Date.now();return true}
 function train(k){if(!spend(2))return;let x=s.skills[k];x.exp+=12+Math.floor(s.talent/6);while(x.exp>=100){x.exp-=100;x.lv++}let map={"基礎劍法":"力道","吐納術":"內力","追風步":"身法"};s.stats[map[k]]+=1;addXp(5);say("你修練「"+k+"」，熟練度提升。");}
 function work(){if(!spend(2))return;let n=20+Math.floor(Math.random()*16);s.silver+=n;addXp(3);say("你在客棧幫工，獲得 "+n+" 兩銀子。")}
@@ -53,15 +81,23 @@ function heal(){if(s.bag.includes("止血散")){s.bag.splice(s.bag.indexOf("止�
 function claimOffline(){let hrs=Math.min(24,Math.max(0,(Date.now()-s.offlineAt)/3600000));let gain=Math.floor(hrs*8);if(gain<=0){say("尚無可領取的離線修練收益。");return}addXp(gain);s.offlineAt=Date.now();say("領取離線修練 "+hrs.toFixed(1)+" 小時，獲得 "+gain+" 點修為。")}
 function setStrategy(key,val){s.strategy[key]=val;save();render()}
 function render(){
- energyRecover();document.getElementById("pname").textContent=s.name;document.getElementById("profileline").textContent="等級 "+s.level+" · "+s.realm+" · 悟性資質 "+s.talent;document.getElementById("resources").innerHTML="銀兩："+s.silver+" 兩<br>體力："+s.energy+"/10　氣血："+s.hp+"/"+s.maxhp;document.getElementById("topstats").textContent="等級 "+s.level+"　｜　"+s.realm;
+ energyRecover();document.getElementById("pname").textContent=s.name;document.getElementById("profileline").textContent="等級 "+s.level+" · "+s.realm+" · 悟性資質 "+s.talent;document.getElementById("resources").innerHTML="銀兩："+s.silver+" 兩<br>精力："+Math.floor(s.energy)+"/100　氣血："+s.hp+"/"+s.maxhp;document.getElementById("topstats").textContent="等級 "+s.level+"　｜　"+s.realm;
  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
  document.getElementById("news").innerHTML=s.news.map(x=>"<div>"+x+"</div>").join("");
  let c=document.getElementById("content"),st=Object.entries(s.stats).map(([k,v])=>`<div class="stat"><span class="muted">${k}</span><b>${v}</b></div>`).join("");
  if(page==="home")c.innerHTML=`<h2>人物總覽</h2><div class="row"><span>角色名稱</span><b>${s.name}</b></div><div class="row"><span>目前境界</span><b>${s.realm}</b></div><div class="row"><span>等級與修為</span><b>${s.level} 級 · ${s.xp}/100</b></div><div class="bar"><i style="width:${s.xp}%"></i></div><h2 style="margin-top:18px">四大戰鬥屬性</h2><div class="stats">${st}</div><div class="notice">目前先測試核心循環：修練提升角色 → 戰鬥取得獎勵 → 探索與工作取得資源 → 調整裝備與策略。善惡、NPC、人際關係及大型世界事件暫不加入這一版。</div><div class="row"><span>悟性資質</span><b>${s.talent}（影響修練效率）</b></div><div class="row"><span>目前武器／防具</span><b>${s.weapon}／${s.armor}</b></div><div class="row"><span>綜合能力參考</span><b>${Math.round(power())}</b></div>`;
+ if(page==="gym")c.innerHTML=`<h2>四維訓練</h2><p class="muted">參考 Torn Gym：自由投入精力，依設施效率與心境計算成長。此頁為測試版，數值之後可調整。</p>
+ <div class="cols"><div class="option"><b>⚡ 精力 Energy</b><div style="font-size:20px;margin:5px 0">${Math.floor(s.energy)} / 100</div><div class="bar"><i style="width:${s.energy}%"></i></div><div class="muted">每 30 秒自然恢復 1 點</div><button class="btn secondary" style="margin-top:8px" onclick="refillEnergy()">測試：精力回滿</button></div>
+ <div class="option"><b>😊 心境 Happy</b><div style="font-size:20px;margin:5px 0">${Math.floor(s.happy)} / 100</div><div class="bar"><i style="width:${s.happy}%"></i></div><div class="muted">自然恢復；訓練時會消耗</div><button class="btn secondary" style="margin-top:8px" onclick="refillHappy()">測試：心境回滿</button></div></div>
+ <div class="option"><b>訓練設施</b><div class="muted">等級越高效率越好，使用費也越高；隨角色進度解鎖。</div><select id="gymTier"><option value="0">基礎設施｜1 兩／每點精力</option><option value="1">進階設施｜2 兩／每點精力（等級 5）</option><option value="2">高級設施｜4 兩／每點精力（等級 10）</option></select></div>
+ <div class="option"><b>投入精力</b><div class="muted">可自由輸入 1–100 點；每次訓練選擇一項屬性。</div><input id="gymAmount" type="number" min="1" max="100" value="25" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:4px;margin-top:6px"></div>
+ <h3 style="color:var(--accent)">選擇訓練項目</h3>
+ ${[["力道","武館"],["身法","輕功院"],["內力","靜心室"],["根骨","淬體堂"]].map(([k,v])=>`<div class="row"><div><b>${k}</b><div class="muted">${v} · 目前 ${s.stats[k].toFixed(2)}</div></div><button class="btn" onclick="gymTrain('${k}')">開始訓練</button></div>`).join("")}
+ <div class="notice">目前測試公式：投入精力越多，成長越多；心境與設施效率會增加收益；屬性越接近境界上限，成長越慢。測試按鈕可快速補滿精力與心境。</div>`;
  if(page==="train")c.innerHTML=`<h2>修練武學</h2><p class="muted">每次修練消耗 2 點體力。悟性會影響修練熟練度收益。</p>${Object.entries(s.skills).map(([k,v])=>`<div class="row"><div><b>${k}</b><div class="muted">熟練度 Lv.${v.lv} · 進度 ${v.exp}/100</div></div><button class="btn" onclick="train('${k}')">修練</button></div>`).join("")}<div class="notice">修練會同時增加相關屬性及角色修為。</div>`;
  if(page==="battle")c.innerHTML=`<h2>江湖挑戰</h2><p class="muted">選擇對手後，系統依照你的戰前方案自動演算。這是本機 NPC 模擬，尚未連接真實玩家。</p><div class="row"><div><b>青石鎮山賊</b><div class="muted">預估能力：普通 · 勝負依屬性與策略演算</div></div><button class="btn" onclick="challenge()">發起挑戰 · 3 體力</button></div><div class="row"><div><b>使用恢復道具</b><div class="muted">止血散：恢復 35 點氣血</div></div><button class="btn secondary" onclick="heal()">使用</button></div><div class="notice">快速結算會立即顯示結果；完整戰報可到「戰鬥紀錄」查看。</div>`;
  if(page==="strategy")c.innerHTML=`<h2>戰前策略</h2><p class="muted">設定會套用於下一場自動戰鬥。你可以隨時調整，不需要選擇固定職業。</p><div class="row"><b>攻擊傾向</b><select onchange="setStrategy('style',this.value)">${["猛攻","均衡","防守","靈巧"].map(x=>`<option ${s.strategy.style===x?"selected":""}>${x}</option>`).join("")}</select></div><div class="row"><b>出招方式</b><select onchange="setStrategy('move',this.value)">${["穩健出招","重擊破防","連續攻擊","伺機反擊"].map(x=>`<option ${s.strategy.move===x?"selected":""}>${x}</option>`).join("")}</select></div><div class="row"><b>防守方式</b><select onchange="setStrategy('guard',this.value)">${["閃避","格擋","反擊","硬接"].map(x=>`<option ${s.strategy.guard===x?"selected":""}>${x}</option>`).join("")}</select></div><div class="row"><b>內力使用</b><select onchange="setStrategy('qi',this.value)">${["節省","正常","積極"].map(x=>`<option ${s.strategy.qi===x?"selected":""}>${x}</option>`).join("")}</select></div><div class="notice">目前原型已保存策略選擇；正式戰鬥引擎會進一步讓每個策略選項產生獨立效果。</div>`;
- if(page==="world")c.innerHTML=`<h2>青石鎮</h2><div class="row"><div><b>悅來客棧</b><div class="muted">幫工賺取銀兩與少量修為</div></div><button class="btn" onclick="work()">前往幫工 · 2 體力</button></div><div class="row"><div><b>鎮外山道</b><div class="muted">探索資源、偶遇江湖人物</div></div><button class="btn" onclick="explore()">前往探索 · 3 體力</button></div><div class="row"><div><b>客房休息</b><div class="muted">恢復氣血與部分體力</div></div><button class="btn secondary" onclick="s.hp=s.maxhp;s.energy=Math.min(10,s.energy+3);say('你在客棧休息，恢復氣血與體力。')">休息</button></div>`;
+ if(page==="world")c.innerHTML=`<h2>青石鎮</h2><div class="row"><div><b>悅來客棧</b><div class="muted">幫工賺取銀兩與少量修為</div></div><button class="btn" onclick="work()">前往幫工 · 2 體力</button></div><div class="row"><div><b>鎮外山道</b><div class="muted">探索資源、偶遇江湖人物</div></div><button class="btn" onclick="explore()">前往探索 · 3 體力</button></div><div class="row"><div><b>客房休息</b><div class="muted">恢復氣血與部分體力</div></div><button class="btn secondary" onclick="s.hp=s.maxhp;s.energy=Math.min(100,s.energy+3);s.energyAt=Date.now();s.happy=Math.min(100,s.happy+5);s.happyAt=Date.now();say('你在客棧休息，恢復氣血與體力。')">休息</button></div>`;
  if(page==="bag")c.innerHTML=`<h2>行囊裝備</h2><div class="row"><span>武器</span><b>${s.weapon}</b></div><div class="row"><span>防具</span><b>${s.armor}</b></div>${s.bag.map(x=>`<div class="row"><span>${x}</span><span class="tag">持有</span></div>`).join("")}<div class="row"><div><b>精鋼劍</b><div class="muted">增加攻擊參考值 · 80 兩</div></div><button class="btn" onclick="if(s.silver>=80&&s.weapon!=='精鋼劍'){s.silver-=80;s.weapon='精鋼劍';s.bag.push('精鋼劍');say('你購得精鋼劍。')}else say('銀兩不足或已經持有。')">購買</button></div>`;
  if(page==="offline"){let h=Math.min(24,Math.max(0,(Date.now()-s.offlineAt)/3600000));c.innerHTML=`<h2>離線修練</h2><div class="notice">離線期間持續累積修為，最多保存 24 小時。離線效率與基礎在線修練效率相同，不因為沒有登入而受到懲罰。</div><div class="row"><span>目前累積時間</span><b>${h.toFixed(1)} / 24 小時</b></div><div class="bar"><i style="width:${h/24*100}%"></i></div><div class="row"><span>預計可領修為</span><b>${Math.floor(h*8)} 點</b></div><button class="btn" onclick="claimOffline()">領取離線修練</button><p class="muted">此原型以本機時間模擬；正式版將由伺服器記錄離線時間，避免修改裝置時間作弊。</p>`}
  if(page==="records")c.innerHTML=`<h2>戰鬥紀錄</h2>${s.records.length?s.records.map((r,i)=>`<div class="row"><div><b>${r.enemy}</b><div class="muted">${r.date} · ${r.round} 回合 · ${r.win?"勝利":"失利"}</div></div><button class="btn secondary" onclick="openRec(${i})">查看戰報</button></div>`).join(""):"<p class='muted'>目前尚無戰鬥紀錄。</p>"}`;
